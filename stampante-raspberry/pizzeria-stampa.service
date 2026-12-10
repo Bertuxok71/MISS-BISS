@@ -1,0 +1,15 @@
+[Unit]
+Description=Stampa automatica foglietti cucina (Miss Biss)
+After=network-online.target bluetooth.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pizzeria
+WorkingDirectory=/home/pizzeria/stampa
+ExecStart=/home/pizzeria/stampa/venv/bin/python /home/pizzeria/stampa/servizio_stampa.py --config /home/pizzeria/stampa/config.ini
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

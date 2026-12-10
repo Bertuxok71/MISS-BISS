@@ -1,0 +1,47 @@
+; ============================================================
+; CONFIGURAZIONE DEL PROGRAMMA DI STAMPA
+; Copia questo file con il nome  config.ini  e modifica i valori.
+; Le righe che iniziano con ; sono commenti.
+; ============================================================
+
+[generale]
+; Dove il programma tiene il suo "diario" (serve a non stampare due volte)
+cartella_dati = /home/pizzeria/stampa/dati
+fuso_orario = Europe/Rome
+
+[firebase]
+; File della chiave scaricato dalla console Firebase (Account di servizio).
+; È SEGRETO: non metterlo su GitHub e non mandarlo a nessuno.
+chiave = /home/pizzeria/stampa/chiave-firebase.json
+
+[stampante]
+; Nome di questa stampante (compare nel database e nell'app)
+id = cucina
+; Quali piatti stampa questa stampante
+reparto = cucina
+
+; Come è collegata:  usb  |  bluetooth  |  rete
+trasporto = usb
+
+; --- se usb ---
+usb_dispositivo = /dev/usb/lp0
+
+; --- se bluetooth ---
+bluetooth_mac = AA:BB:CC:DD:EE:FF
+bluetooth_canale = 1
+
+; --- se rete (stampante con presa Ethernet/Wi-Fi) ---
+rete_ip = 192.168.1.50
+rete_porta = 9100
+
+; Larghezza di stampa in punti (576 = carta 80 mm). Non cambiarla se non serve.
+larghezza_punti = 576
+; Font dei caratteri grandi (si installa con: sudo apt install fonts-dejavu-core)
+font = /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+
+; Taglio automatico dopo ogni foglietto (si / no)
+taglierina = si
+; Controlla carta e coperchio prima di stampare (se la stampante si comporta male, metti no)
+controlla_stato = si
+; Quante copie per ordine
+copie = 1
