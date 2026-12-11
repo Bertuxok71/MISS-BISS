@@ -39,9 +39,9 @@ larghezza_punti = 576
 ; Font dei caratteri grandi (si installa con: sudo apt install fonts-dejavu-core)
 font = /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 
-; Taglio automatico dopo ogni foglietto (si / no)
-taglierina = si
+; Taglio automatico dopo ogni foglietto (yes / no)
+taglierina = yes
 ; Controlla carta e coperchio prima di stampare (se la stampante si comporta male, metti no)
-controlla_stato = si
+controlla_stato = yes
 ; Quante copie per ordine
 copie = 1

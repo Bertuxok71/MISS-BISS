@@ -367,6 +367,7 @@ class Servizio:
 # ======================================================================
 def leggi_config(percorso):
     cfg = configparser.ConfigParser()
+    cfg.BOOLEAN_STATES = {**cfg.BOOLEAN_STATES, "si": True, "sì": True}
     if not cfg.read(percorso, encoding="utf-8"):
         sys.exit(f"File di configurazione non trovato: {percorso}")
     return cfg

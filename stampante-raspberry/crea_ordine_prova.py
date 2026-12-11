@@ -16,6 +16,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--config", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.ini"))
 a = ap.parse_args()
 cfg = configparser.ConfigParser()
+cfg.BOOLEAN_STATES = {**cfg.BOOLEAN_STATES, "si": True, "sì": True}
 if not cfg.read(a.config, encoding="utf-8"):
     sys.exit(f"Config non trovato: {a.config}")
 

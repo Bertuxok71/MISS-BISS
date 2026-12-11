@@ -30,6 +30,7 @@ ap.add_argument("--png")
 a = ap.parse_args()
 
 cfg = configparser.ConfigParser()
+cfg.BOOLEAN_STATES = {**cfg.BOOLEAN_STATES, "si": True, "sì": True}
 if not cfg.read(a.config, encoding="utf-8"):
     sys.exit(f"Config non trovato: {a.config}")
 st = cfg["stampante"]
