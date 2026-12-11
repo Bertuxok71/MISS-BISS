@@ -39,6 +39,11 @@
       <span class="role-label">Bar</span>
       <span class="role-sub">Ordini in arrivo</span>
     </button>
+    <button class="role-btn role-stampa" data-role="stampa">
+      <span class="role-icon">🖨️</span>
+      <span class="role-label">Stampa</span>
+      <span class="role-sub" id="stampa-badge-home">Foglietti cucina da stampare</span>
+    </button>
     <button class="role-btn role-impostazioni" data-role="impostazioni">
       <span class="role-icon">⚙️</span>
       <span class="role-label">Impostazioni</span>
@@ -222,11 +227,11 @@
     <button id="btn-sound-toggle-cucina" class="icon-btn">🔊</button>
   </header>
   <div class="screen-body screen-body-cucina cucina-doppia-colonna">
-    <div class="cucina-colonna">
+    <div class="cucina-colonna cucina-colonna-asporto">
       <h4 class="cucina-colonna-titolo">🥡 Asporto</h4>
       <div id="cucina-lista-asporto" class="cucina-scroll cucina-scroll-singola"></div>
     </div>
-    <div class="cucina-colonna">
+    <div class="cucina-colonna cucina-colonna-sala">
       <h4 class="cucina-colonna-titolo">🍽️ Tavoli</h4>
       <div id="cucina-lista-sala" class="cucina-scroll cucina-scroll-griglia"></div>
     </div>
@@ -247,6 +252,20 @@
       <span id="pag-info-bar">1/1</span>
       <button id="pag-succ-bar" class="pill-btn">Succ. ›</button>
     </div>
+  </div>
+</div>
+
+<!-- SCHERMATA CODA DI STAMPA -->
+<div id="view-stampa" class="view">
+  <header class="topbar">
+    <button class="back-btn" data-back>←</button>
+    <h2>🖨️ Coda di stampa</h2>
+    <div style="width:40px"></div>
+  </header>
+  <div class="screen-body">
+    <div id="stampa-stato-banner" class="stampa-banner neutro"></div>
+    <p class="hint-text" style="margin-bottom:14px;">Riserva manuale: premi Stampa per mandare il foglietto alla Labelife.</p>
+    <div id="stampa-lista"></div>
   </div>
 </div>
 
@@ -312,6 +331,8 @@
     <div id="tab-altro" class="tab-panel">
       <p class="hint-text">Se ci sono ordini bloccati/sbagliati che non si chiudono mai, azzerali da qui: archivia TUTTI gli ordini attualmente attivi (Sala, Cucina, Bar, Asporto). Non tocca il menù né le sale.</p>
       <button id="btn-reset-ordini" class="btn-danger full">🔄 Azzera tutti gli ordini attivi</button>
+      <p class="hint-text" style="margin-top:28px;">Account di questo dispositivo: se lo cambi o lo presti, esci e rientra con le credenziali corrette.</p>
+      <button id="btn-logout" class="btn-secondary full">🚪 Esci da questo dispositivo</button>
     </div>
   </div>
 </div>
@@ -450,8 +471,23 @@
   </div>
 </div>
 
+<!-- ACCESSO -->
+<div id="login-overlay" class="login-overlay hidden">
+  <div class="login-card">
+    <h1 class="brand">Ordini Pizzeria</h1>
+    <p class="hint-text" style="margin-bottom:16px;">Accedi con l'account del locale. Lo chiede una sola volta su ogni dispositivo.</p>
+    <label class="field-label">Email</label>
+    <input id="login-email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <label class="field-label" style="margin-top:12px;">Password</label>
+    <input id="login-password" type="password" autocomplete="current-password">
+    <p id="login-errore" class="pin-errore hidden" style="margin-top:10px;"></p>
+    <button id="btn-login" class="btn-primary full" style="width:100%; margin-top:16px;">Accedi</button>
+  </div>
+</div>
+
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>

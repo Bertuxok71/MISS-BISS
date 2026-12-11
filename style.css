@@ -33,7 +33,7 @@ body{
 .view.active{display:block;}
 
 /* HOME */
-.view-home{ display:flex; align-items:center; justify-content:center;}
+.view-home{ align-items:center; justify-content:center;}
 .view-home.active{ display:flex; }
 .home-wrap{
   width:100%;
@@ -71,6 +71,7 @@ body{
 .role-btn > span{ display:flex; flex-direction:column; }
 .role-cucina{ border-color: var(--flame-dim); }
 .role-bar{ border-color: var(--blue); }
+.role-stampa{ border-color: var(--basil); }
 .role-asporto{ border-color: var(--flame-dim); width:100%; }
 .sale-list{ display:flex; flex-direction:column; gap:10px; }
 .sale-tile{
@@ -320,6 +321,8 @@ body{
 .cucina-colonna{
   flex:1; min-width:0; display:flex; flex-direction:column;
 }
+.cucina-colonna-asporto{ flex: 1; }
+.cucina-colonna-sala{ flex: 2; }
 .cucina-colonna-titolo{
   margin:0 0 10px; color:var(--flame); font-size:0.95rem;
   text-transform:uppercase; letter-spacing:0.03em;
@@ -402,3 +405,25 @@ body{
   padding:12px 20px; font-weight:800; font-size:1rem; flex-shrink:0;
   box-shadow: 0 2px 6px rgba(0,0,0,0.3);
 }
+
+/* ---- ACCESSO ---- */
+.login-overlay{
+  position:fixed; inset:0; z-index:3000; background:var(--bg);
+  display:flex; align-items:center; justify-content:center; padding:24px;
+}
+.login-overlay.hidden{ display:none !important; }
+.login-card{ width:100%; max-width:380px; }
+.login-card input{
+  width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--line);
+  background:var(--surface); color:var(--text); font-size:1rem;
+}
+
+/* ---- STATO STAMPA AUTOMATICA ---- */
+.stampa-banner{
+  padding:12px 14px; border-radius:var(--radius); margin-bottom:12px;
+  font-size:0.9rem; line-height:1.35; border:1px solid var(--line); background:var(--surface);
+}
+.stampa-banner.ok{ border-color: var(--basil); }
+.stampa-banner.warn{ border-color: var(--flame); }
+.stampa-banner.err{ border-color: var(--danger); background: rgba(193,68,59,0.12); }
+.stampa-banner.neutro{ color: var(--text-dim); }

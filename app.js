@@ -20,6 +20,7 @@ const state = {
   varianti: [],     // {id, name, price} — modifiche al piatto con costo proprio (es. impasto doppio)
   dishes: [],       // {id, name, categoryId, price, componibile, removableIds:[], extraIds:[], glutenFree, lactoseFree}
   orders: [],       // {id, table, tableLabel, items:[], createdAt, status, archived}
+  printers: [],     // {id, lastSeen, state, message} — scritti dal Raspberry ogni 30s
   tableNotes: {},   // { [tableKey]: text }
   asportoPreferiti: [], // [{id, name}] nomi asporto usati in passato, per suggerimenti
   settings: {
@@ -101,6 +102,7 @@ function ripristinaStatoNav() {
   if (!saved) return;
   if (saved.screen === "cucina") { renderCucina(); showView("view-cucina"); return; }
   if (saved.screen === "bar") { renderBar(); showView("view-bar"); return; }
+  if (saved.screen === "stampa") { renderStampaQueue(); showView("view-stampa"); return; }
   if (saved.screen === "asporto-list") {
     $("#cameriere-sale-list").classList.add("hidden");
     $("#cameriere-tables").classList.add("hidden");
@@ -210,6 +212,12 @@ function initListeners() {
     state.asportoPreferiti = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   });
 
+  db.collection("printers").onSnapshot(snap => {
+    state.printers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    aggiornaBadgeStampa();
+    renderStampaQueue();
+  }, err => console.error(err));
+
   db.collection("orders").orderBy("createdAt", "asc").onSnapshot(snap => {
     state.orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     const activeIds = new Set(state.orders.filter(o => !o.archived).map(o => o.id));
@@ -225,6 +233,8 @@ function initListeners() {
     renderAsportoList();
     renderCucina();
     renderBar();
+    renderStampaQueue();
+    aggiornaBadgeStampa();
     if (currentTable) renderContoIfOpen();
     if ($("#tab-archivio").classList.contains("active")) renderArchivioAdmin();
   }, err => console.error(err));
@@ -316,6 +326,10 @@ $all(".role-btn").forEach(btn => {
       renderBar();
       showView("view-bar");
       salvaStatoNav("bar");
+    } else if (role === "stampa") {
+      renderStampaQueue();
+      showView("view-stampa");
+      salvaStatoNav("stampa");
     } else if (role === "impostazioni") {
       $("#pin-input").value = "";
       $("#pin-errore").classList.add("hidden");
@@ -976,7 +990,7 @@ $("#btn-invia-cucina").addEventListener("click", () => {
     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
     archived: false,
   };
-  if (hasCucina) orderData.statusCucina = "nuovo";
+  if (hasCucina) { orderData.statusCucina = "nuovo"; orderData.stampaCucina = "da_stampare"; }
   if (hasBar) orderData.statusBar = "nuovo";
   if (currentReadyBy) orderData.readyBy = currentReadyBy;
   db.collection("orders").add(orderData).then(() => {
@@ -1265,6 +1279,232 @@ $("#btn-chiudi-conto").addEventListener("click", () => {
 });
 
 // ====================================================================
+// CODA DI STAMPA (foglietti cucina su carta, via Labelife)
+// ====================================================================
+// Stato della stampa automatica (Raspberry). Il Raspberry scrive un "battito" ogni 30 secondi
+// nel documento printers/<id>: se è più vecchio di 90 secondi lo consideriamo fermo.
+const STAMPA_BATTITO_MAX_MS = 90 * 1000;
+const STAMPA_RITARDO_MAX_MS = 90 * 1000;
+
+function statoStampaAutomatica() {
+  const lista = state.printers || [];
+  if (lista.length === 0) return { tipo: "assente" };
+  const ora = Date.now();
+  const vivi = lista.filter(p => p.lastSeen && p.lastSeen.toMillis && (ora - p.lastSeen.toMillis()) < STAMPA_BATTITO_MAX_MS);
+  if (vivi.length === 0) return { tipo: "ferma" };
+  const conErrore = vivi.find(p => p.state === "errore");
+  if (conErrore) return { tipo: "errore", messaggio: conErrore.message || "Problema con la stampante" };
+  return { tipo: "ok" };
+}
+
+// Un foglietto va stampato a mano se: il Raspberry non risponde / ha un problema,
+// oppure se è rimasto indietro (sembra incastrato) pur con il Raspberry sano.
+function foglioDaStampareAMano(o, stato) {
+  if (o.archived) return false;
+  if (o.stampaCucina !== "da_stampare" && o.stampaCucina !== "in_stampa") return false;
+  if (stato.tipo === "ok") {
+    const t = (o.createdAt && o.createdAt.toMillis) ? o.createdAt.toMillis() : Date.now();
+    return (Date.now() - t) > STAMPA_RITARDO_MAX_MS;
+  }
+  return true;
+}
+
+function aggiornaBadgeStampa() {
+  const el = $("#stampa-badge-home");
+  if (!el) return;
+  const stato = statoStampaAutomatica();
+  const n = state.orders.filter(o => foglioDaStampareAMano(o, stato)).length;
+  let testo;
+  if (n > 0) testo = `🔴 ${n} da stampare a mano`;
+  else if (stato.tipo === "ok") testo = "🟢 Stampa automatica attiva";
+  else if (stato.tipo === "ferma") testo = "🔴 Raspberry non risponde";
+  else if (stato.tipo === "errore") testo = "🟠 " + stato.messaggio;
+  else testo = "Foglietti cucina da stampare";
+  el.textContent = testo;
+}
+
+function aggiornaBannerStampa(stato) {
+  const el = $("#stampa-stato-banner");
+  if (!el) return;
+  el.className = "stampa-banner";
+  if (stato.tipo === "ok") {
+    el.classList.add("ok");
+    el.textContent = "🟢 Stampa automatica attiva. Qui compaiono solo i foglietti rimasti indietro.";
+  } else if (stato.tipo === "ferma") {
+    el.classList.add("err");
+    el.textContent = "🔴 Il Raspberry non risponde: stampa i foglietti a mano da qui sotto.";
+  } else if (stato.tipo === "errore") {
+    el.classList.add("warn");
+    el.textContent = "🟠 " + stato.messaggio + " — stampa a mano finché non è risolto.";
+  } else {
+    el.classList.add("neutro");
+    el.textContent = "Stampa automatica non configurata: i foglietti si stampano a mano da qui.";
+  }
+}
+
+function renderStampaQueue() {
+  const lista = $("#stampa-lista");
+  if (!lista) return;
+  const stato = statoStampaAutomatica();
+  aggiornaBannerStampa(stato);
+  const daStampare = state.orders
+    .filter(o => foglioDaStampareAMano(o, stato))
+    .sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
+
+  lista.innerHTML = "";
+  if (daStampare.length === 0) {
+    lista.innerHTML = '<p class="hint-text">Nessun foglietto in coda.</p>';
+    return;
+  }
+  daStampare.forEach(o => {
+    const ora = o.createdAt?.toDate ? o.createdAt.toDate().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "--:--";
+    const card = document.createElement("div");
+    card.className = "ordine-card";
+    let itemsHtml = "";
+    (o.items || []).filter(item => (item.reparto || "cucina") === "cucina").forEach(item => {
+      const mods = buildMods(item);
+      itemsHtml += `
+        <div class="ordine-item">
+          <div class="ordine-item-nome">${qtyLabel(item)} ${item.name}</div>
+          ${mods.length ? `<div class="ordine-item-mod">${mods.join(" · ")}</div>` : ""}
+          ${item.note ? `<div class="ordine-item-nota">"${item.note}"</div>` : ""}
+        </div>`;
+    });
+    card.innerHTML = `
+      <div class="ordine-top">
+        <span class="ordine-tavolo">${o.tableLabel || o.table}</span>
+        <span class="ordine-ora">${ora}</span>
+      </div>
+      ${itemsHtml}
+      <button class="btn-primary btn-stampa-foglietto" style="width:100%; margin-top:12px;">🖨️ Stampa</button>`;
+    card.querySelector(".btn-stampa-foglietto").addEventListener("click", (e) => {
+      if (statoStampaAutomatica().tipo === "ok" &&
+          !confirm("Il Raspberry è attivo ma questo foglietto è rimasto indietro. Stamparlo a mano?")) return;
+      e.target.disabled = true;
+      e.target.textContent = "Stampo…";
+      stampaFoglioCucina(o);
+    });
+    lista.appendChild(card);
+  });
+}
+
+async function stampaFoglioCucina(o) {
+  const itemsCucina = (o.items || []).filter(item => (item.reparto || "cucina") === "cucina");
+  if (itemsCucina.length === 0) return;
+  const tableLabel = o.tableLabel || o.table;
+  const dataOra = new Date().toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  const W = 576;
+  const PAD = 28;
+  const contentW = W - PAD * 2;
+  const font = (size, bold, italic) => (italic ? "italic " : "") + (bold ? "bold " : "") + size + "px -apple-system, Helvetica, Arial, sans-serif";
+
+  // --- passata 1: misura tutto il testo per calcolare l'altezza esatta ---
+  const mCanvas = document.createElement("canvas");
+  mCanvas.width = W; mCanvas.height = 10;
+  const mctx = mCanvas.getContext("2d");
+
+  mctx.font = font(30, true);
+  const titleLines = wrapCanvasText(mctx, tableLabel, contentW);
+  mctx.font = font(18, false);
+  const dateLines = wrapCanvasText(mctx, dataOra, contentW);
+
+  const itemBlocks = itemsCucina.map(item => {
+    mctx.font = font(23, true);
+    const lines = wrapCanvasText(mctx, `${qtyLabel(item)} ${item.name}`, contentW);
+    mctx.font = font(16, false);
+    const modLines = [];
+    buildMods(item).forEach(m => modLines.push(...wrapCanvasText(mctx, m, contentW - 14)));
+    let noteLines = [];
+    if (item.note) {
+      mctx.font = font(16, false, true);
+      noteLines = wrapCanvasText(mctx, `"${item.note}"`, contentW - 14);
+    }
+    return { lines, modLines, noteLines };
+  });
+
+  const titleLH = 38, dateLH = 24, itemLH = 30, modLH = 22, noteLH = 22;
+  let H = PAD;
+  H += titleLines.length * titleLH;
+  H += dateLines.length * dateLH + 18;
+  H += 20; // linea tratteggiata
+  itemBlocks.forEach(b => {
+    H += b.lines.length * itemLH + b.modLines.length * modLH + b.noteLines.length * noteLH + 16;
+  });
+  H += PAD;
+
+  // --- passata 2: disegno vero ---
+  const canvas = document.createElement("canvas");
+  const scale = 2;
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#000000";
+  ctx.textBaseline = "alphabetic";
+
+  let y = PAD + 22;
+  ctx.font = font(30, true);
+  ctx.textAlign = "center";
+  titleLines.forEach(line => { ctx.fillText(line, W / 2, y); y += titleLH; });
+
+  ctx.font = font(18, false);
+  dateLines.forEach(line => { ctx.fillText(line, W / 2, y); y += dateLH; });
+  y += 18;
+
+  ctx.textAlign = "left";
+  ctx.beginPath();
+  ctx.setLineDash([3, 3]);
+  ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke();
+  y += 30;
+
+  itemBlocks.forEach(b => {
+    ctx.font = font(23, true);
+    b.lines.forEach(line => { ctx.fillText(line, PAD, y); y += itemLH; });
+    ctx.font = font(16, false);
+    b.modLines.forEach(line => { ctx.fillText(line, PAD + 14, y); y += modLH; });
+    if (b.noteLines.length) {
+      ctx.font = font(16, false, true);
+      b.noteLines.forEach(line => { ctx.fillText(line, PAD + 14, y); y += noteLH; });
+    }
+    y += 16;
+  });
+
+  if (!window.jspdf) {
+    alert("Libreria PDF non ancora caricata, controlla la connessione e riprova tra un attimo.");
+    renderStampaQueue();
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: W > H ? "l" : "p", unit: "pt", format: [W, H] });
+  pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, W, H);
+  const pdfBlob = pdf.output("blob");
+  const fileName = "cucina-" + slugFile(tableLabel) + ".pdf";
+  const file = new File([pdfBlob], fileName, { type: "application/pdf" });
+
+  // Segniamo subito il foglietto come stampato: da qui in poi viene comunque
+  // generato un PDF (condiviso o scaricato), quindi esce dalla coda.
+  db.collection("orders").doc(o.id).update({ stampaCucina: "stampato", stampatoDa: "manuale" }).catch(() => {});
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "Cucina " + tableLabel });
+      return;
+    } catch (e) { /* condivisione annullata: proseguiamo col download qui sotto */ }
+  }
+  const url = URL.createObjectURL(pdfBlob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ====================================================================
 // CUCINA / BAR
 // ====================================================================
 let paginaPerReparto = { bar: 0 };
@@ -1328,7 +1568,8 @@ function renderCucina() {
     .filter(o => !o.archived && (o.items || []).some(i => (i.reparto || "cucina") === "cucina"))
     .sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
 
-  const asporto = attivi.filter(o => String(o.table || "").startsWith("asporto#"));
+  const asporto = attivi.filter(o => String(o.table || "").startsWith("asporto#"))
+    .sort((a, b) => new Date(a.readyBy || 0) - new Date(b.readyBy || 0));
   const sala = attivi.filter(o => !String(o.table || "").startsWith("asporto#"));
 
   const listaAsporto = $("#cucina-lista-asporto");
@@ -1752,9 +1993,58 @@ $("#btn-esporta-archivio").addEventListener("click", () => {
 });
 
 // ====================================================================
+// ACCESSO (Firebase Authentication)
+// ====================================================================
+// Il database accetta solo dispositivi che hanno fatto l'accesso con l'account del locale.
+// L'accesso si fa una volta sola su ogni iPhone/iPad e resta memorizzato.
+let listenersAvviati = false;
+
+function avviaConLogin() {
+  if (!firebaseOk) { initListeners(); return; }   // mostra l'errore di configurazione
+  if (!firebase.auth) {
+    $("#conn-status").textContent = "Libreria di accesso non caricata — controlla la connessione e ricarica";
+    $("#conn-status").classList.add("err");
+    return;
+  }
+  firebase.auth().onAuthStateChanged(user => {
+    if (user) {
+      $("#login-overlay").classList.add("hidden");
+      if (!listenersAvviati) { listenersAvviati = true; initListeners(); }
+    } else {
+      if (listenersAvviati) { location.reload(); return; }   // uscito: riparti da zero
+      $("#login-overlay").classList.remove("hidden");
+    }
+  });
+}
+
+function eseguiLogin() {
+  const email = $("#login-email").value.trim();
+  const password = $("#login-password").value;
+  const err = $("#login-errore");
+  err.classList.add("hidden");
+  if (!email || !password) { err.textContent = "Inserisci email e password."; err.classList.remove("hidden"); return; }
+  const btn = $("#btn-login");
+  btn.disabled = true;
+  firebase.auth().signInWithEmailAndPassword(email, password).catch(e => {
+    const codice = e && e.code;
+    let msg = "Accesso non riuscito: " + (e && e.message ? e.message : "errore sconosciuto");
+    if (["auth/invalid-credential", "auth/invalid-login-credentials", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email"].includes(codice)) msg = "Email o password non corrette.";
+    else if (codice === "auth/network-request-failed") msg = "Nessuna connessione a Internet.";
+    else if (codice === "auth/too-many-requests") msg = "Troppi tentativi: riprova tra qualche minuto.";
+    err.textContent = msg;
+    err.classList.remove("hidden");
+  }).finally(() => { btn.disabled = false; });
+}
+$("#btn-login").addEventListener("click", eseguiLogin);
+$("#login-password").addEventListener("keydown", e => { if (e.key === "Enter") eseguiLogin(); });
+$("#btn-logout").addEventListener("click", () => {
+  if (confirm("Uscire da questo dispositivo? Dovrai rifare l'accesso con email e password.")) firebase.auth().signOut();
+});
+
+// ====================================================================
 // AVVIO
 // ====================================================================
-initListeners();
+avviaConLogin();
 ripristinaStatoNav();
 
 // ---------- ALLARME ASPORTO IN RITARDO (tipo sveglia, con STOP) ----------
@@ -1785,6 +2075,8 @@ setInterval(() => {
   if (!$("#cameriere-asporto").classList.contains("hidden")) renderAsportoList();
   if ($("#view-cucina").classList.contains("active")) renderCucina();
   if ($("#view-bar").classList.contains("active")) renderBar();
+  aggiornaBadgeStampa();
+  if ($("#view-stampa").classList.contains("active")) renderStampaQueue();
 }, 15000);
 
 // Suono dell'allarme: si ripete finché c'è almeno un ordine in ritardo non "fermato"
